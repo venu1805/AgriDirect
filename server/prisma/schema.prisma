@@ -1,0 +1,1265 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// 1. User & Role Profiles
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  phone        String
+  passwordHash String
+  role         String   // FARMER | BUYER | ADMIN | LOGISTICS | DRIVER
+  name         String
+  avatarUrl    String?
+  isVerified   Boolean  @default(false)
+  isActive     Boolean  @default(true)
+  language     String   @default("en") // en | kn
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  farmerProfile    Farmer?
+  companyProfile   Company?
+  logisticsProfile LogisticsProvider?
+  driverProfile    Driver?
+
+  sentMessages          Message[]          @relation("MessageSender")
+  receivedMessages      Message[]          @relation("MessageReceiver")
+  notifications         Notification[]
+  reviewsGiven          Review[]           @relation("Reviewer")
+  reviewsReceived       Review[]           @relation("TargetUser")
+  reputationRecord      ReputationRecord?
+  disputesRaised        Dispute[]          @relation("DisputeRaisedBy")
+  disputesAgainst       Dispute[]          @relation("DisputeAgainst")
+  disputesResolved      Dispute[]          @relation("DisputeResolvedBy")
+  paymentsSent          Payment[]          @relation("PaymentPayer")
+  paymentsReceived      Payment[]          @relation("PaymentPayee")
+  chatSessions          ChatSession[]
+  verificationsTarget   Verification[]     @relation("VerificationTarget")
+  verificationsReviewed Verification[]     @relation("VerificationReviewer")
+  auditLogs             AuditLog[]
+
+  @@index([role])
+  @@index([isVerified])
+}
+
+model Farmer {
+  id                 String   @id @default(cuid())
+  userId             String   @unique
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  farmName           String
+  farmLocation       String
+  district           String
+  state              String
+  latitude           Float    @default(12.9716)
+  longitude          Float    @default(77.5946)
+  farmSizeAcres      Float
+  mainCrops          String   // comma-separated or JSON
+  yearsExperience    Int      @default(1)
+  verificationStatus String   @default("PENDING") // PENDING | VERIFIED | REJECTED
+  bio                String?
+  publicFieldsJson   String   @default("{\"showPhone\":false,\"showLocation\":true,\"showCrops\":true,\"showTransactions\":true}")
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  farms               Farm[]
+  farmPassport        FarmPassport?
+  products            Product[]
+  productBatches      ProductBatch[]
+  certifications      Certification[]
+  harvestPlans        HarvestPlan[]
+  offersReceived      Offer[]              @relation("OfferFarmer")
+  negotiations        Negotiation[]        @relation("NegotiationFarmer")
+  auctions            Auction[]
+  orders              Order[]              @relation("OrderFarmer")
+  groupContributions  GroupContribution[]
+  profitabilityPlans  CropProfitability[]
+  cropRecommendations CropRecommendation[]
+  wasteRescueListings WasteRescueListing[]
+  digitalTwins        FarmDigitalTwin[]
+  buyerAuctionBids    BuyerReverseAuctionBid[]
+  truckBookings       TruckBooking[]
+
+  @@index([district, state])
+  @@index([verificationStatus])
+}
+
+model Company {
+  id                   String   @id @default(cuid())
+  userId               String   @unique
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyName          String
+  contactPerson        String
+  industry             String   // Restaurant | Supermarket | Grocery Platform | Food Processing | Hotel | Wholesaler | Exporter
+  businessLocation     String
+  district             String
+  state                String
+  latitude             Float    @default(12.9716)
+  longitude            Float    @default(77.5946)
+  procurementCategories String
+  expectedMonthlyQtyKg Float    @default(1000)
+  gstNumber            String?
+  verificationStatus   String   @default("PENDING") // PENDING | VERIFIED | REJECTED
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  procurementRequests  ProcurementRequest[]
+  futureDemands        FutureDemand[]
+  offersSent           Offer[]              @relation("OfferBuyer")
+  negotiations         Negotiation[]        @relation("NegotiationBuyer")
+  auctionBids          AuctionBid[]
+  orders               Order[]              @relation("OrderBuyer")
+  groupProcurements    GroupProcurement[]
+  wasteRescueClaims    WasteRescueClaim[]
+  qualitySpecs         BuyerQualitySpec[]
+  buyerReverseAuctions BuyerReverseAuction[]
+  truckBookings        TruckBooking[]
+
+  @@index([industry])
+  @@index([district, state])
+}
+
+model LogisticsProvider {
+  id                 String   @id @default(cuid())
+  userId             String   @unique
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyName        String
+  contactPerson      String
+  serviceAreas       String
+  vehicleTypes       String
+  capacityKg         Float
+  baseRatePerKm      Float    @default(18)
+  latitude           Float    @default(12.9716)
+  longitude          Float    @default(77.5946)
+  verificationStatus String   @default("PENDING")
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  vehicles   Vehicle[]
+  routes     LogisticsRoute[]
+  deliveries Delivery[]
+}
+
+// 2. Farms & Digital Farm Passport
+model Farm {
+  id             String   @id @default(cuid())
+  farmerId       String
+  farmer         Farmer   @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+  name           String
+  location       String
+  district       String
+  state          String
+  sizeAcres      Float
+  soilType       String   @default("Red Loam")
+  irrigationType String   @default("Drip Irrigation")
+  latitude       Float    @default(12.9716)
+  longitude      Float    @default(77.5946)
+  createdAt      DateTime @default(now())
+
+  passport     FarmPassport?
+  products     Product[]
+  harvestPlans HarvestPlan[]
+}
+
+model FarmPassport {
+  id               String   @id @default(cuid())
+  farmerId         String   @unique
+  farmer           Farmer   @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+  farmId           String   @unique
+  farm             Farm     @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  passportCode     String   @unique
+  qrCodeDataUrl    String
+  publicSummary    String
+  isPublic         Boolean  @default(true)
+  authorizedFields String   @default("[\"farmName\",\"district\",\"state\",\"sizeAcres\",\"crops\",\"certifications\",\"completedOrders\",\"reputation\"]")
+  issuedAt         DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+// 3. Products, Batches, Quality, Certifications
+model Product {
+  id                  String   @id @default(cuid())
+  farmerId            String
+  farmer              Farmer   @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+  farmId              String?
+  farm                Farm?    @relation(fields: [farmId], references: [id])
+  name                String
+  category            String   // Vegetables | Fruits | Grains | Pulses | Spices | Dairy | Other
+  variety             String
+  description         String
+  availableQtyKg      Float
+  unit                String   @default("kg") // kg | quintal | tonne
+  askingPricePerKg    Float
+  referencePricePerKg Float
+  minOrderQtyKg       Float    @default(50)
+  qualityGrade        String   @default("Grade A") // Grade A | Grade B | Export Grade | Standard
+  harvestDate         DateTime
+  isOrganic           Boolean  @default(false)
+  certifications      String   @default("[]")
+  deliveryAvailable   Boolean  @default(true)
+  pickupLocation      String
+  district            String
+  state               String
+  latitude            Float    @default(12.9716)
+  longitude           Float    @default(77.5946)
+  moderationStatus    String   @default("APPROVED") // PENDING | APPROVED | FLAGGED | REJECTED
+  isActive            Boolean  @default(true)
+  isDemoData          Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  images             ProductImage[]
+  batches            ProductBatch[]
+  qualityAssessments ProductQuality[]
+  offers             Offer[]
+  negotiations       Negotiation[]
+  auctions           Auction[]
+  orders             Order[]
+  orderItems         OrderItem[]
+  groupContributions GroupContribution[]
+
+  @@index([category])
+  @@index([district, state])
+  @@index([qualityGrade])
+  @@index([isActive, moderationStatus])
+}
+
+model ProductBatch {
+  id                String   @id @default(cuid())
+  productId         String
+  product           Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  farmerId          String
+  farmer            Farmer   @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+  batchCode         String   @unique
+  quantityKg        Float
+  harvestDate       DateTime
+  storageLocation   String
+  storageTempC      Float    @default(14.0)
+  qualityStatus     String   @default("FRESH") // FRESH | INSPECTED | DISPATCHED
+  qrCodeDataUrl     String?
+  isPublicTraceable Boolean  @default(true)
+  createdAt         DateTime @default(now())
+
+  qualityAssessments ProductQuality[]
+  temperatureRecords TemperatureRecord[]
+  qrTraceability     QRTraceability?
+}
+
+model ProductImage {
+  id        String   @id @default(cuid())
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  url       String
+  caption   String?
+  isPrimary Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model ProductQuality {
+  id                     String        @id @default(cuid())
+  productId              String?
+  product                Product?      @relation(fields: [productId], references: [id], onDelete: SetNull)
+  batchId                String?
+  batch                  ProductBatch? @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  imageUrl               String
+  cropType               String        @default("Tomatoes")
+  colorAnalysis          String
+  sizeUniformity         String
+  defectObservations     String
+  preliminaryGrade       String
+  assessmentCategory     String        @default("SUITABLE_MATURITY") // UNDER_MATURE | SUITABLE_MATURITY | POTENTIALLY_OVER_MATURE | DAMAGED | VISUALLY_ACCEPTABLE | REQUIRES_MANUAL_INSPECTION
+  inspectionMethod       String        @default("PRELIMINARY_RULE_BASED") // PRELIMINARY_RULE_BASED | MANUAL_MEASUREMENT | AI_VISION
+  visualAppearance       String?
+  maturityIndicators     String?
+  overgrowthRisk         String?
+  manualMeasurementsJson String?
+  marketAcceptanceJson   String?
+  confidenceNote         String
+  providerType           String        @default("DEMO_RULE_BASED") // DEMO_RULE_BASED | AI_VISION
+  humanReviewStatus      String        @default("PENDING_REVIEW") // PENDING_REVIEW | VERIFIED | FLAGGED
+  reviewerNotes          String?
+  labReportUrl           String?
+  createdAt              DateTime      @default(now())
+}
+
+model Certification {
+  id                String   @id @default(cuid())
+  farmerId          String
+  farmer            Farmer   @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+  name              String
+  issuer            String
+  certificateNumber String
+  validUntil        DateTime
+  documentUrl       String?
+  status            String   @default("VERIFIED") // PENDING | VERIFIED | EXPIRED
+  createdAt         DateTime @default(now())
+}
+
+// 4. Procurement, Future Demand, Harvest Planning & Buyer Quality Specs
+model BuyerQualitySpec {
+  id                 String   @id @default(cuid())
+  companyId          String
+  company            Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  cropType           String
+  preferredSizeRange String
+  acceptableMaturity String   @default("SUITABLE_MATURITY")
+  qualityGrade       String   @default("Grade A")
+  requiredQtyKg      Float
+  minPricePerKg      Float
+  maxPricePerKg      Float
+  deliveryLocation   String
+  requiresOrganic    Boolean  @default(false)
+  notes              String?
+  isActive           Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+model ProcurementRequest {
+  id                 String   @id @default(cuid())
+  companyId          String
+  company            Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  title              String
+  productName        String
+  category           String
+  requiredQtyKg      Float
+  targetPricePerKg   Float
+  qualityGrade       String
+  preferredSizeRange String?
+  acceptableMaturity String?
+  requiresOrganic    Boolean  @default(false)
+  deliveryLocation   String
+  district           String
+  state              String
+  latitude           Float    @default(12.9716)
+  longitude          Float    @default(77.5946)
+  deliveryByDate     DateTime
+  paymentTerms       String   @default("Net 7 Days")
+  status             String   @default("OPEN") // OPEN | IN_NEGOTIATION | FULFILLED | CLOSED
+  description        String?
+  isDemoData         Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  offers            Offer[]
+  groupProcurements GroupProcurement[]
+
+  @@index([category, status])
+  @@index([district])
+}
+
+model FutureDemand {
+  id                String   @id @default(cuid())
+  companyId         String
+  company           Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  productName       String
+  category          String
+  expectedQtyKg     Float
+  qualityGrade      String
+  targetPricePerKg  Float
+  deliveryStartDate DateTime
+  deliveryEndDate   DateTime
+  deliveryLocation  String
+  district          String
+  state             String
+  latitude          Float    @default(12.9716)
+  longitude         Float    @default(77.5946)
+  status            String   @default("ACTIVE") // ACTIVE | MATCHED | CONTRACTED | CLOSED
+  notes             String?
+  isDemoData        Boolean  @default(true)
+  createdAt         DateTime @default(now())
+
+  @@index([productName, status])
+}
+
+model HarvestPlan {
+  id                   String   @id @default(cuid())
+  farmerId             String
+  farmer               Farmer   @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+  farmId               String?
+  farm                 Farm?    @relation(fields: [farmId], references: [id])
+  cropName             String
+  category             String
+  cultivationAreaAcres Float
+  expectedYieldKg      Float
+  estimatedHarvestDate DateTime
+  expectedPricePerKg   Float
+  status               String   @default("PLANNED") // PLANNED | CULTIVATING | READY | HARVESTED
+  notes                String?
+  interestedBuyersJson String   @default("[]") // tracks expressed buyer interest separately from confirmed contracts
+  createdAt            DateTime @default(now())
+
+  @@index([cropName, status])
+}
+
+// 5. Offers, Direct Negotiations, Reverse Auctions
+model Offer {
+  id                   String                @id @default(cuid())
+  productId            String?
+  product              Product?              @relation(fields: [productId], references: [id], onDelete: SetNull)
+  procurementRequestId String?
+  procurementRequest   ProcurementRequest?   @relation(fields: [procurementRequestId], references: [id], onDelete: SetNull)
+  buyerId              String
+  buyer                Company               @relation("OfferBuyer", fields: [buyerId], references: [id], onDelete: Cascade)
+  farmerId             String
+  farmer               Farmer                @relation("OfferFarmer", fields: [farmerId], references: [id], onDelete: Cascade)
+  quantityKg           Float
+  pricePerKg           Float
+  paymentTerms         String                @default("50% Advance, 50% on Delivery")
+  deliveryTerms        String                @default("Farm Gate Pickup / Shared Logistics")
+  status               String                @default("PENDING") // PENDING | NEGOTIATING | ACCEPTED | REJECTED | EXPIRED
+  message              String?
+  expiresAt            DateTime?
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+
+  negotiation Negotiation?
+}
+
+model Negotiation {
+  id                 String             @id @default(cuid())
+  offerId            String             @unique
+  offer              Offer              @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  productId          String?
+  product            Product?           @relation(fields: [productId], references: [id], onDelete: SetNull)
+  buyerId            String
+  buyer              Company            @relation("NegotiationBuyer", fields: [buyerId], references: [id], onDelete: Cascade)
+  farmerId           String
+  farmer             Farmer             @relation("NegotiationFarmer", fields: [farmerId], references: [id], onDelete: Cascade)
+  initialAskingPrice Float
+  currentPricePerKg  Float
+  currentQtyKg       Float
+  deliveryTerms      String
+  paymentTerms       String
+  status             String             @default("ACTIVE") // ACTIVE | ACCEPTED | REJECTED | CANCELLED
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  rounds NegotiationRound[]
+  order  Order?
+}
+
+model NegotiationRound {
+  id                   String      @id @default(cuid())
+  negotiationId        String
+  negotiation          Negotiation @relation(fields: [negotiationId], references: [id], onDelete: Cascade)
+  senderId             String
+  senderRole           String      // FARMER | BUYER
+  roundNumber          Int
+  pricePerKg           Float
+  quantityKg           Float
+  message              String?
+  deliveryTerms        String?
+  paymentTerms         String?
+  fairnessAnalysisJson String?
+  createdAt            DateTime    @default(now())
+}
+
+model Auction {
+  id                String       @id @default(cuid())
+  productId         String
+  product           Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  farmerId          String
+  farmer            Farmer       @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+  title             String
+  totalQtyKg        Float
+  remainingQtyKg    Float
+  reservePricePerKg Float
+  minBidQtyKg       Float        @default(100)
+  status            String       @default("OPEN") // OPEN | PARTIAL | CLOSED | COMPLETED
+  endsAt            DateTime
+  createdAt         DateTime     @default(now())
+
+  bids   AuctionBid[]
+  orders Order[]
+}
+
+model AuctionBid {
+  id             String   @id @default(cuid())
+  auctionId      String
+  auction        Auction  @relation(fields: [auctionId], references: [id], onDelete: Cascade)
+  companyId      String
+  company        Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  pricePerKg     Float
+  requestedQtyKg Float
+  allocatedQtyKg Float    @default(0)
+  paymentTerms   String   @default("On Delivery")
+  deliveryTerms  String   @default("Buyer Pickup")
+  status         String   @default("SUBMITTED") // SUBMITTED | COUNTER_REQUESTED | ACCEPTED | PARTIAL_ACCEPTED | REJECTED
+  message        String?
+  expiresAt      DateTime?
+  createdAt      DateTime @default(now())
+}
+
+// 6. Orders & Group Procurement
+model Order {
+  id                 String            @id @default(cuid())
+  orderNumber        String            @unique
+  buyerId            String
+  buyer              Company           @relation("OrderBuyer", fields: [buyerId], references: [id])
+  farmerId           String
+  farmer             Farmer            @relation("OrderFarmer", fields: [farmerId], references: [id])
+  productId          String?
+  product            Product?          @relation(fields: [productId], references: [id], onDelete: SetNull)
+  negotiationId      String?           @unique
+  negotiation        Negotiation?      @relation(fields: [negotiationId], references: [id])
+  auctionId          String?
+  auction            Auction?          @relation(fields: [auctionId], references: [id])
+  groupProcurementId String?
+  groupProcurement   GroupProcurement? @relation(fields: [groupProcurementId], references: [id])
+  wasteRescueId      String?
+  quantityKg         Float
+  agreedPricePerKg   Float
+  totalValue         Float
+  deliveryTerms      String
+  paymentTerms       String
+  deliveryAddress    String
+  status             String            @default("CONFIRMED") // CONFIRMED | PREPARING | DISPATCHED | IN_TRANSIT | DELIVERED | CANCELLED
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  items                OrderItem[]
+  delivery             Delivery?
+  payments             Payment[]
+  invoices             Invoice[]
+  messages             Message[]
+  reviews              Review[]
+  disputes             Dispute[]
+  sustainabilityRecord SustainabilityRecord?
+  truckBookings        TruckBooking[]
+
+  @@index([buyerId, status])
+  @@index([farmerId, status])
+}
+
+model OrderItem {
+  id             String   @id @default(cuid())
+  orderId        String
+  order          Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId      String?
+  product        Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  productName    String
+  quantityKg     Float
+  unitPricePerKg Float
+  totalPrice     Float
+}
+
+model GroupProcurement {
+  id                   String                @id @default(cuid())
+  procurementRequestId String?
+  procurementRequest   ProcurementRequest?   @relation(fields: [procurementRequestId], references: [id])
+  companyId            String
+  company              Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  title                String
+  productName          String
+  category             String
+  targetQtyKg          Float
+  allocatedQtyKg       Float                 @default(0)
+  targetPricePerKg     Float
+  qualityGrade         String
+  deliveryDate         DateTime
+  status               String                @default("OPEN") // OPEN | TARGET_MET | CONVERTED_TO_ORDERS | CLOSED
+  createdAt            DateTime              @default(now())
+
+  contributions GroupContribution[]
+  orders        Order[]
+}
+
+model GroupContribution {
+  id                 String           @id @default(cuid())
+  groupProcurementId String
+  groupProcurement   GroupProcurement @relation(fields: [groupProcurementId], references: [id], onDelete: Cascade)
+  farmerId           String
+  farmer             Farmer           @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+  productId          String?
+  product            Product?         @relation(fields: [productId], references: [id], onDelete: SetNull)
+  contributedQtyKg   Float
+  pricePerKg         Float
+  status             String           @default("PLEDGED") // PLEDGED | CONFIRMED | DELIVERED
+  notes              String?
+  createdAt          DateTime         @default(now())
+}
+
+// 7. Logistics, Pooling, Cold-Chain & Driver Fleet
+model Vehicle {
+  id                  String             @id @default(cuid())
+  logisticsProviderId String?
+  logisticsProvider   LogisticsProvider? @relation(fields: [logisticsProviderId], references: [id], onDelete: Cascade)
+  driverId            String?
+  driver              Driver?            @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  vehicleNumber       String             @unique
+  vehicleType         String             // Refrigerated Truck | Mini Tempo | Pickup Vehicle | Medium Goods | Large Truck
+  vehicleCategory     String             @default("MINI_TRUCK") // MINI_TRUCK | PICKUP | MEDIUM_GOODS | LARGE_TRUCK | REFRIGERATED
+  capacityKg          Float
+  hasColdStorage      Boolean            @default(false)
+  driverName          String
+  driverPhone         String
+  insuranceNumber     String?
+  fitnessCertNumber   String?
+  baseFareInr         Float              @default(600)
+  ratePerKmInr        Float              @default(22)
+  loadingChargeInr    Float              @default(350)
+  breakdownReported   Boolean            @default(false)
+  maintenanceNotes    String?
+  status              String             @default("AVAILABLE") // AVAILABLE | ON_ROUTE | MAINTENANCE
+
+  deliveries    Delivery[]
+  documents     VehicleDocument[]
+  truckBookings TruckBooking[]
+  trips         Trip[]
+}
+
+model LogisticsRoute {
+  id                  String            @id @default(cuid())
+  logisticsProviderId String?
+  logisticsProvider   LogisticsProvider? @relation(fields: [logisticsProviderId], references: [id], onDelete: SetNull)
+  routeName           String
+  originDistrict      String
+  destinationDistrict String
+  waypointsJson       String            // JSON array of { name, lat, lng, qtyKg, orderId }
+  totalDistanceKm     Float
+  estimatedCost       Float
+  sharedSavingPct     Float             @default(22)
+  status              String            @default("RECOMMENDED") // RECOMMENDED | SCHEDULED | IN_PROGRESS | COMPLETED
+  scheduledDate       DateTime
+  isSimulated         Boolean           @default(true)
+  createdAt           DateTime          @default(now())
+
+  deliveries Delivery[]
+}
+
+model Delivery {
+  id                  String             @id @default(cuid())
+  orderId             String             @unique
+  order               Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  logisticsProviderId String?
+  logisticsProvider   LogisticsProvider? @relation(fields: [logisticsProviderId], references: [id], onDelete: SetNull)
+  vehicleId           String?
+  vehicle             Vehicle?           @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  routeId             String?
+  route               LogisticsRoute?    @relation(fields: [routeId], references: [id], onDelete: SetNull)
+  pickupLocation      String
+  destination         String
+  driverName          String             @default("Ramesh Kumar (Demo Driver)")
+  driverPhone         String             @default("+91 98450 11223")
+  vehicleNumber       String             @default("KA-01-AG-4521")
+  pickupTime          DateTime?
+  estimatedArrival    DateTime?
+  currentLat          Float              @default(12.9716)
+  currentLng          Float              @default(77.5946)
+  status              String             @default("CONFIRMED") // CONFIRMED | PREPARING | DISPATCHED | IN_TRANSIT | DELIVERED
+  trackingNote        String?
+  isSimulatedGps      Boolean            @default(true)
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  temperatureRecords TemperatureRecord[]
+}
+
+model TemperatureRecord {
+  id               String        @id @default(cuid())
+  deliveryId       String?
+  delivery         Delivery?     @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  batchId          String?
+  batch            ProductBatch? @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  temperatureC     Float
+  humidityPct      Float
+  storageCondition String
+  recordedAt       DateTime      @default(now())
+  isSimulated      Boolean       @default(true)
+  alertGenerated   Boolean       @default(false)
+  alertMessage     String?
+}
+
+// 8. Payments & Invoices
+model Payment {
+  id              String    @id @default(cuid())
+  orderId         String
+  order           Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  payerId         String
+  payer           User      @relation("PaymentPayer", fields: [payerId], references: [id])
+  payeeId         String
+  payee           User      @relation("PaymentPayee", fields: [payeeId], references: [id])
+  amount          Float
+  method          String    @default("DEMO_UPI_ESCROW") // DEMO_UPI_ESCROW | DEMO_BANK_NEFT | RAZORPAY_STUB
+  providerAdapter String    @default("mock")
+  transactionRef  String    @unique
+  status          String    @default("PENDING") // PENDING | COMPLETED | FAILED | REFUNDED
+  isDemoMode      Boolean   @default(true)
+  paidAt          DateTime?
+  createdAt       DateTime  @default(now())
+
+  invoices Invoice[]
+}
+
+model Invoice {
+  id            String   @id @default(cuid())
+  orderId       String
+  order         Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  paymentId     String?
+  payment       Payment? @relation(fields: [paymentId], references: [id])
+  invoiceNumber String   @unique
+  subtotal      Float
+  platformFee   Float    @default(0)
+  transportFee  Float    @default(0)
+  totalAmount   Float
+  issuedAt      DateTime @default(now())
+  dueDate       DateTime
+  status        String   @default("ISSUED") // ISSUED | PAID | OVERDUE
+}
+
+// 9. Messaging, Notifications, Reputation, Disputes
+model Message {
+  id         String   @id @default(cuid())
+  senderId   String
+  sender     User     @relation("MessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  receiverId String
+  receiver   User     @relation("MessageReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+  orderId    String?
+  order      Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  content    String
+  isRead     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@index([senderId, receiverId])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String   // INQUIRY | OFFER | COUNTER_OFFER | ORDER | SHIPMENT | PAYMENT | DISPUTE | WEATHER | OPPORTUNITY
+  title     String
+  message   String
+  link      String?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead])
+}
+
+model Review {
+  id                    String   @id @default(cuid())
+  orderId               String
+  order                 Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  reviewerId            String
+  reviewer              User     @relation("Reviewer", fields: [reviewerId], references: [id])
+  targetUserId          String
+  targetUser            User     @relation("TargetUser", fields: [targetUserId], references: [id])
+  reviewerRole          String   // FARMER | BUYER
+  rating                Float
+  fulfilmentScore       Float    @default(5)
+  qualityScore          Float    @default(5)
+  quantityAccuracyScore Float    @default(5)
+  deliveryScore         Float    @default(5)
+  paymentScore          Float    @default(5)
+  communicationScore    Float    @default(5)
+  comment               String?
+  createdAt             DateTime @default(now())
+
+  @@unique([orderId, reviewerId])
+}
+
+model ReputationRecord {
+  id                  String   @id @default(cuid())
+  userId              String   @unique
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  overallScore        Float    @default(4.5)
+  fulfilmentRate      Float    @default(95)
+  qualityConsistency  Float    @default(92)
+  quantityAccuracy    Float    @default(94)
+  deliveryPerformance Float    @default(93)
+  paymentReliability  Float    @default(96)
+  cancellationRate    Float    @default(2)
+  disputeCount        Int      @default(0)
+  completedOrders     Int      @default(0)
+  updatedAt           DateTime @updatedAt
+}
+
+model Dispute {
+  id               String   @id @default(cuid())
+  orderId          String
+  order            Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  raisedById       String
+  raisedBy         User     @relation("DisputeRaisedBy", fields: [raisedById], references: [id])
+  againstUserId    String
+  againstUser      User     @relation("DisputeAgainst", fields: [againstUserId], references: [id])
+  type             String   // QUALITY_MISMATCH | QUANTITY_MISMATCH | LATE_DELIVERY | DAMAGED | PAYMENT_ISSUE | INCORRECT_PRODUCT | CANCELLATION
+  description      String
+  evidenceUrlsJson String   @default("[]")
+  status           String   @default("OPEN") // OPEN | UNDER_REVIEW | RESOLVED | CLOSED
+  adminNotes       String?
+  resolution       String?
+  resolvedById     String?
+  resolvedBy       User?    @relation("DisputeResolvedBy", fields: [resolvedById], references: [id])
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+// 10. Intelligence, Waste Rescue, Weather, Traceability, AI, Governance
+model MarketPrice {
+  id             String   @id @default(cuid())
+  productName    String
+  category       String
+  district       String
+  state          String
+  grade          String
+  minPricePerKg  Float
+  maxPricePerKg  Float
+  modalPricePerKg Float
+  demandLevel    String   // HIGH | MEDIUM | LOW
+  supplyLevel    String   // HIGH | MEDIUM | LOW
+  season         String
+  recordedDate   DateTime @default(now())
+  isDemoData     Boolean  @default(true)
+
+  @@index([productName, district])
+}
+
+model CropProfitability {
+  id                 String   @id @default(cuid())
+  farmerId           String
+  farmer             Farmer   @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+  cropName           String
+  landAreaAcres      Float
+  seedCost           Float
+  fertilizerCost     Float
+  labourCost         Float
+  irrigationCost     Float
+  transportCost      Float
+  packagingCost      Float    @default(0)
+  storageCost        Float    @default(0)
+  otherCost          Float
+  expectedYieldKg    Float
+  expectedPricePerKg Float
+  estimatedRevenue   Float
+  estimatedProfit    Float
+  breakEvenPrice     Float
+  createdAt          DateTime @default(now())
+}
+
+model CropRecommendation {
+  id                 String   @id @default(cuid())
+  farmerId           String
+  farmer             Farmer   @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+  cropName           String
+  matchScore         Float
+  reason             String
+  factorsJson        String
+  estimatedMarginPct Float
+  createdAt          DateTime @default(now())
+}
+
+model WasteRescueListing {
+  id                  String   @id @default(cuid())
+  farmerId            String
+  farmer              Farmer   @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+  productName         String
+  category            String
+  availableQtyKg      Float
+  remainingQtyKg      Float
+  urgencyLevel        String   // CRITICAL_24H | URGENT_48H | MODERATE_72H
+  condition           String   @default("GOOD_SURPLUS") // GOOD_SURPLUS | APPROACHING_EXPIRY | COSMETIC_IMPERFECTION | NON_CONSUMPTION_ONLY
+  isFitForConsumption Boolean  @default(true)
+  harvestDate         DateTime
+  collectionDeadline  DateTime
+  originalPricePerKg  Float
+  rescuePricePerKg    Float
+  pickupLocation      String
+  district            String
+  status              String   @default("AVAILABLE") // AVAILABLE | PARTIALLY_CLAIMED | RESCUED | EXPIRED
+  createdAt           DateTime @default(now())
+
+  claims WasteRescueClaim[]
+}
+
+model BuyerReverseAuction {
+  id                  String   @id @default(cuid())
+  companyId           String
+  company             Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  title               String
+  cropName            String
+  category            String   @default("Vegetables")
+  requiredQtyKg       Float
+  unit                String   @default("kg")
+  maxBudgetPerKg      Float
+  totalMaxBudget      Float
+  deliveryLocation    String
+  district            String
+  deliveryDeadline    DateTime
+  qualityRequirements String
+  selectionCriteria   String   @default("BALANCED") // BALANCED | LOWEST_PRICE | HIGHEST_QUALITY
+  closingTime         DateTime
+  status              String   @default("OPEN") // OPEN | AWARDED | CLOSED
+  createdAt           DateTime @default(now())
+
+  bids BuyerReverseAuctionBid[]
+}
+
+model BuyerReverseAuctionBid {
+  id              String              @id @default(cuid())
+  auctionId       String
+  auction         BuyerReverseAuction @relation(fields: [auctionId], references: [id], onDelete: Cascade)
+  farmerId        String
+  farmer          Farmer              @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+  offeredPricePerKg Float
+  offeredQtyKg    Float
+  qualityGrade    String              @default("Grade A")
+  compositeScore  Float               @default(0)
+  notes           String?
+  status          String              @default("SUBMITTED") // SUBMITTED | ACCEPTED | REJECTED
+  createdAt       DateTime            @default(now())
+}
+
+model FarmDigitalTwin {
+  id                       String   @id @default(cuid())
+  farmerId                 String
+  farmer                   Farmer   @relation(fields: [farmerId], references: [id], onDelete: Cascade)
+  farmId                   String?
+  farmAreaAcres            Float
+  cropType                 String
+  sowingDate               DateTime
+  expectedHarvestDate      DateTime
+  historicalYieldKgPerAcre Float    @default(3000)
+  soilType                 String   @default("Red Loam")
+  irrigationType           String   @default("Drip Irrigation")
+  notes                    String?
+  lastSimulatedOutputKg    Float    @default(0)
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+}
+
+model WasteRescueClaim {
+  id               String             @id @default(cuid())
+  listingId        String
+  listing          WasteRescueListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  companyId        String
+  company          Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  requestedQtyKg   Float
+  agreedPricePerKg Float
+  status           String             @default("REQUESTED") // REQUESTED | ACCEPTED | REJECTED | COLLECTED
+  notes            String?
+  createdAt        DateTime           @default(now())
+}
+
+model WeatherAlert {
+  id            String   @id @default(cuid())
+  district      String
+  state         String
+  alertType     String   // RAINFALL | HEATWAVE | STORM | HUMIDITY | CLEAR
+  severity      String   // LOW | MODERATE | HIGH
+  title         String
+  description   String
+  forecastDate  DateTime
+  isForecast    Boolean  @default(true)
+  storageAdvice String
+  harvestAdvice String
+  sourceType    String   @default("DEMO_WEATHER_SERVICE")
+  createdAt     DateTime @default(now())
+}
+
+model SustainabilityRecord {
+  id                    String   @id @default(cuid())
+  orderId               String?  @unique
+  order                 Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  wasteRescuedKg        Float    @default(0)
+  sharedTransportKmSaved Float   @default(0)
+  directTradeBonusInr   Float    @default(0)
+  formulaNote           String
+  isEstimated           Boolean  @default(true)
+  createdAt             DateTime @default(now())
+}
+
+model QRTraceability {
+  id                String       @id @default(cuid())
+  batchId           String       @unique
+  batch             ProductBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  qrToken           String       @unique
+  scanCount         Int          @default(0)
+  lastScannedAt     DateTime?
+  publicPayloadJson String
+}
+
+model ChatSession {
+  id        String        @id @default(cuid())
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String        @default("AgriDirect AI Session")
+  language  String        @default("en")
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  messages ChatMessage[]
+}
+
+model ChatMessage {
+  id           String      @id @default(cuid())
+  sessionId    String
+  session      ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  role         String      // user | assistant
+  content      String
+  metadataJson String?
+  createdAt    DateTime    @default(now())
+}
+
+model Verification {
+  id           String   @id @default(cuid())
+  targetUserId String
+  targetUser   User     @relation("VerificationTarget", fields: [targetUserId], references: [id], onDelete: Cascade)
+  userRole     String
+  documentType String
+  documentUrl  String?
+  status       String   @default("PENDING") // PENDING | APPROVED | REJECTED
+  reviewedById String?
+  reviewedBy   User?    @relation("VerificationReviewer", fields: [reviewedById], references: [id])
+  notes        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorId     String?
+  actor       User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action      String
+  entityType  String
+  entityId    String?
+  detailsJson String?
+  ipAddress   String?
+  createdAt   DateTime @default(now())
+
+  @@index([entityType, createdAt])
+}
+
+// 11. Smart Logistics & Driver Management Module
+model Driver {
+  id                 String   @id @default(cuid())
+  userId             String   @unique
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fullName           String
+  mobileNumber       String
+  licenceNumber      String
+  licenceExpiry      DateTime
+  profilePhotoUrl    String?
+  verificationStatus String   @default("PENDING") // PENDING | VERIFIED | REJECTED
+  isAvailable        Boolean  @default(true)
+  currentLat         Float    @default(12.9716)
+  currentLng         Float    @default(77.5946)
+  totalEarnings      Float    @default(0)
+  completedTrips     Int      @default(0)
+  rating             Float    @default(4.8)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  verifications    DriverVerification[]
+  vehicles         Vehicle[]
+  truckBookings    TruckBooking[]
+  trips            Trip[]
+  earnings         DriverEarning[]
+  emergencyReports EmergencyReport[]
+
+  @@index([verificationStatus, isAvailable])
+}
+
+model DriverVerification {
+  id              String   @id @default(cuid())
+  driverId        String
+  driver          Driver   @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  licenceNumber   String
+  licenceDocUrl   String?
+  rcBookDocUrl    String?
+  insuranceDocUrl String?
+  fitnessDocUrl   String?
+  status          String   @default("PENDING") // PENDING | APPROVED | REJECTED
+  reviewedById    String?
+  notes           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model VehicleDocument {
+  id                 String   @id @default(cuid())
+  vehicleId          String
+  vehicle            Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  docType            String   // INSURANCE | FITNESS | RC_BOOK | PERMIT
+  documentNumber     String
+  validUntil         DateTime
+  documentUrl        String?
+  verificationStatus String   @default("PENDING") // PENDING | VERIFIED | REJECTED
+  createdAt          DateTime @default(now())
+}
+
+model PricingRule {
+  id                       String   @id @default(cuid())
+  vehicleCategory          String   @unique // MINI_TRUCK | PICKUP | MEDIUM_GOODS | LARGE_TRUCK | REFRIGERATED
+  label                    String
+  baseFareInr              Float
+  ratePerKmInr             Float
+  loadingChargeInr         Float
+  refrigeratedSurchargePct Float    @default(0)
+  taxPct                   Float    @default(5)
+  minCapacityKg            Float
+  maxCapacityKg            Float
+  updatedAt                DateTime @updatedAt
+}
+
+model TruckBooking {
+  id                   String    @id @default(cuid())
+  bookingNumber        String    @unique
+  bookingGroupCode     String?
+  orderId              String?
+  order                Order?    @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  buyerId              String
+  buyer                Company   @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  farmerId             String?
+  farmer               Farmer?   @relation(fields: [farmerId], references: [id], onDelete: SetNull)
+  driverId             String?
+  driver               Driver?   @relation(fields: [driverId], references: [id], onDelete: SetNull)
+  vehicleId            String?
+  vehicle              Vehicle?  @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  produceName          String
+  quantityKg           Float
+  requiresRefrigeration Boolean  @default(false)
+  pickupAddress        String
+  pickupDistrict       String
+  pickupLat            Float     @default(13.0053)
+  pickupLng            Float     @default(77.9383)
+  destinationAddress   String
+  destinationDistrict  String
+  destLat              Float     @default(12.9716)
+  destLng              Float     @default(77.5946)
+  distanceKm           Float
+  expectedPickupDate   DateTime
+  expectedDeliveryDate DateTime
+  status               String    @default("REQUESTED") // REQUESTED | ACCEPTED | IN_PROGRESS | COMPLETED | CANCELLED
+  paymentStatus        String    @default("PENDING") // PENDING | PAID | REFUNDED
+  paymentRef           String?
+  cancellationReason   String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  fare TransportationFare?
+  trip Trip?
+
+  @@index([buyerId, status])
+  @@index([farmerId, status])
+  @@index([driverId, status])
+}
+
+model TransportationFare {
+  id                 String       @id @default(cuid())
+  bookingId          String       @unique
+  booking            TruckBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  baseFare           Float
+  distanceCharge     Float
+  loadingCharge      Float
+  refrigerationCharge Float       @default(0)
+  taxAmount          Float
+  totalPayable       Float
+  currency           String       @default("INR")
+  isDemoEstimate     Boolean      @default(true)
+  createdAt          DateTime     @default(now())
+}
+
+model Trip {
+  id                      String       @id @default(cuid())
+  bookingId               String       @unique
+  booking                 TruckBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  driverId                String
+  driver                  Driver       @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  vehicleId               String
+  vehicle                 Vehicle      @relation(fields: [vehicleId], references: [id])
+  status                  String       @default("BOOKING_ACCEPTED")
+  // Statuses: BOOKING_RECEIVED | BOOKING_ACCEPTED | TRAVELLING_TO_PICKUP | ARRIVED_AT_PICKUP | PRODUCE_LOADING | PICKUP_COMPLETED | IN_TRANSIT | ARRIVED_AT_DESTINATION | DELIVERY_VERIFICATION | DELIVERY_COMPLETED | CANCELLED
+  pickupConfirmedByFarmer Boolean      @default(false)
+  pickupConfirmedAt       DateTime?
+  deliveryOtp             String
+  deliveryVerifiedByBuyer Boolean      @default(false)
+  deliveryVerifiedAt      DateTime?
+  etaMinutes              Int          @default(90)
+  isSimulatedGps          Boolean      @default(true)
+  locationSharingActive   Boolean      @default(true)
+  startedAt               DateTime?
+  completedAt             DateTime?
+  createdAt               DateTime     @default(now())
+  updatedAt               DateTime     @updatedAt
+
+  locations     TripLocation[]
+  statusHistory TripStatusHistory[]
+  proofs        DeliveryProof[]
+  earning       DriverEarning?
+  emergencies   EmergencyReport[]
+}
+
+model TripLocation {
+  id          String   @id @default(cuid())
+  tripId      String
+  trip        Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  latitude    Float
+  longitude   Float
+  speedKmh    Float    @default(42)
+  isSimulated Boolean  @default(true)
+  recordedAt  DateTime @default(now())
+
+  @@index([tripId, recordedAt])
+}
+
+model TripStatusHistory {
+  id              String   @id @default(cuid())
+  tripId          String
+  trip            Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  status          String
+  note            String?
+  updatedByUserId String
+  createdAt       DateTime @default(now())
+}
+
+model DriverEarning {
+  id           String    @id @default(cuid())
+  driverId     String
+  driver       Driver    @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  tripId       String    @unique
+  trip         Trip      @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  bookingId    String
+  grossFare    Float
+  platformFee  Float     @default(0)
+  netEarning   Float
+  payoutStatus String    @default("PENDING") // PENDING | PAID
+  payoutRef    String?
+  paidAt       DateTime?
+  createdAt    DateTime  @default(now())
+}
+
+model DeliveryProof {
+  id                String   @id @default(cuid())
+  tripId            String
+  trip              Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  proofType         String   // PICKUP_CONFIRMATION | DELIVERY_PHOTO | OTP_VERIFICATION
+  photoUrl          String?
+  otpVerified       Boolean  @default(false)
+  notes             String?
+  confirmedByUserId String
+  createdAt         DateTime @default(now())
+}
+
+model EmergencyReport {
+  id          String   @id @default(cuid())
+  tripId      String?
+  trip        Trip?    @relation(fields: [tripId], references: [id], onDelete: SetNull)
+  driverId    String
+  driver      Driver   @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  reportType  String   // SOS | BREAKDOWN | DELAY | CANCELLATION_REQUEST
+  severity    String   @default("HIGH") // HIGH | MEDIUM | LOW
+  description String
+  latitude    Float?
+  longitude   Float?
+  status      String   @default("OPEN") // OPEN | ACKNOWLEDGED | RESOLVED
+  adminNotes  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
